@@ -2,6 +2,251 @@
   {
     "id": "9076168062",
     "nom": "1-ñàthäń",
-    "rangs": {}
+    "rangs": {
+      "S+": [
+        {
+          "id": 4002457561,
+          "titre": "Monte-Carlo",
+          "artiste": "Vacra"
+        },
+        {
+          "id": 2194552437,
+          "titre": "Danza saisonniers",
+          "artiste": "PALMASHOW"
+        }
+      ],
+      "S": [
+        {
+          "id": 1141668,
+          "titre": "In Da Club",
+          "artiste": "50 Cent"
+        },
+        {
+          "id": 576822222,
+          "titre": "Clown",
+          "artiste": "Soprano"
+        },
+        {
+          "id": 1818346077,
+          "titre": "Melodia Alucinógena",
+          "artiste": "DJ AK BR"
+        }
+      ],
+      "A+": [
+        {
+          "id": 132434634,
+          "titre": "Tchikita",
+          "artiste": "Jul"
+        },
+        {
+          "id": 576857922,
+          "titre": "Roule",
+          "artiste": "Soprano"
+        },
+        {
+          "id": 10245657,
+          "titre": "La Danse des magiciens",
+          "artiste": "Magic System"
+        },
+        {
+          "id": 431338152,
+          "titre": "1er Gaou",
+          "artiste": "Magic System"
+        },
+        {
+          "id": 3773390,
+          "titre": "Fort Boyard",
+          "artiste": "Compilation Générique TV"
+        },
+        {
+          "id": 866732212,
+          "titre": "Carré VIP",
+          "artiste": "Naps"
+        },
+        {
+          "id": 435477512,
+          "titre": "Temps d'avant",
+          "artiste": "Jul"
+        },
+        {
+          "id": 79598918,
+          "titre": "Déconnectés",
+          "artiste": "DJ Hamida"
+        },
+        {
+          "id": 763548462,
+          "titre": "La Cucaracha",
+          "artiste": "El Combo Dominicano"
+        }
+      ],
+      "A": [
+        {
+          "id": 1656901722,
+          "titre": "Profissão Foda (Mega Funk)",
+          "artiste": "Mc Delux"
+        },
+        {
+          "id": 532968192,
+          "titre": "Pour oublier",
+          "artiste": "Kendji Girac"
+        },
+        {
+          "id": 114313206,
+          "titre": "Mama",
+          "artiste": "Jul"
+        },
+        {
+          "id": 5639242,
+          "titre": "Casquette à l'envers",
+          "artiste": "Sexion d'Assaut"
+        },
+        {
+          "id": 600107842,
+          "titre": "La zone en personne",
+          "artiste": "Jul"
+        },
+        {
+          "id": 1278867712,
+          "titre": "Booster",
+          "artiste": "Larry"
+        },
+        {
+          "id": 393460732,
+          "titre": "Without You",
+          "artiste": "Avicii"
+        },
+        {
+          "id": 106095090,
+          "titre": "Hasta Luego (Pilule bleue)",
+          "artiste": "GIMS"
+        },
+        {
+          "id": 1006913912,
+          "titre": "Zone",
+          "artiste": "RK"
+        },
+        {
+          "id": 559934912,
+          "titre": "On s'est manqué (feat. Eva Guess)",
+          "artiste": "Ridsa"
+        },
+        {
+          "id": 896456762,
+          "titre": "Hors série C - Bizarre",
+          "artiste": "L'Allemand"
+        }
+      ],
+      "B": [
+        {
+          "id": 132929046,
+          "titre": "Elle a mal (feat. Niska)",
+          "artiste": "Ninho"
+        },
+        {
+          "id": 133387594,
+          "titre": "Porto Rico",
+          "artiste": "Ridsa"
+        },
+        {
+          "id": 1572268772,
+          "titre": "Vérité",
+          "artiste": "Ninho"
+        },
+        {
+          "id": 1852012817,
+          "titre": "Dans La Jungle",
+          "artiste": "Zbig"
+        },
+        {
+          "id": 1633671822,
+          "titre": "Trompeta",
+          "artiste": "Willy William"
+        },
+        {
+          "id": 14383880,
+          "titre": "Levels (Radio Edit)",
+          "artiste": "Avicii"
+        },
+        {
+          "id": 102333184,
+          "titre": "Je tourne en rond",
+          "artiste": "Jul"
+        },
+        {
+          "id": 134951466,
+          "titre": "French Kiss",
+          "artiste": "Black M"
+        },
+        {
+          "id": 1922695087,
+          "titre": "Heute Nacht",
+          "artiste": "Maddix"
+        },
+        {
+          "id": 1663828022,
+          "titre": "On a l'habitude (Ok Many)",
+          "artiste": "Vegedream"
+        },
+        {
+          "id": 823093012,
+          "titre": "Oh maman",
+          "artiste": "Jul"
+        },
+        {
+          "id": 943928002,
+          "titre": "Djomb (Bien ou quoi)",
+          "artiste": "Bosh"
+        },
+        {
+          "id": 785176,
+          "titre": "Under the Bridge",
+          "artiste": "Red Hot Chili Peppers"
+        }
+      ],
+      "C": [
+        {
+          "id": 1688624837,
+          "titre": "Ai Ai Ai Calma",
+          "artiste": "Mc Delux"
+        },
+        {
+          "id": 1629449282,
+          "titre": "Apocalypse",
+          "artiste": "Kaaris"
+        },
+        {
+          "id": 706047222,
+          "titre": "Bitch (feat. Vald)",
+          "artiste": "Lefa"
+        },
+        {
+          "id": 658777052,
+          "titre": "Rockstar",
+          "artiste": "RK"
+        },
+        {
+          "id": 1036867002,
+          "titre": "Bénef",
+          "artiste": "PLK"
+        },
+        {
+          "id": 1714140127,
+          "titre": "RIP",
+          "artiste": "Apashe"
+        },
+        {
+          "id": 2588074022,
+          "titre": "Mame",
+          "artiste": "TRIANGLE DES BERMUDES"
+        }
+      ],
+      "D": [
+        {
+          "id": 1874467717,
+          "titre": "I'm Good (Blue)",
+          "artiste": "David Guetta"
+        }
+      ]
+    }
   }
 ]
