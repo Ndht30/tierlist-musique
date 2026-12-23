@@ -34,6 +34,14 @@ h1{margin:0;font-weight:900;font-size:clamp(32px,5vw,48px);line-height:1.05;flex
 #hint{margin:8px 0 0;font-size:14px;color:#ffcf5c}#hint:empty{display:none}
 </style>
 <header class="wrap"><h1>Tierlist musique</h1><span id="count"></span><button id="copy" type="button">Copier la liste</button></header>
+<style>
+[hidden]{display:none!important}
+#tabs{display:flex;flex-wrap:wrap;gap:8px;padding-bottom:4px}
+#tabs button{background:#3a2632;border-radius:8px;padding:0 16px;font-weight:500;max-width:100%;overflow-wrap:anywhere}
+#tabs [aria-current=page]{background:var(--paper);color:var(--ink);font-weight:700}
+#tabs .new{background:none;box-shadow:inset 0 0 0 2px #6b4d5d}
+</style>
+<nav id="tabs" class="wrap" aria-label="Tierlists"></nav>
 <form id="add" class="wrap" autocomplete="off">
   <div class="line"><input id="title" maxlength="120" aria-label="Titre de la musique" placeholder="Ajouter une musique"><button id="go">Ajouter</button></div>
   <div class="pick" id="pick" role="group" aria-label="Catégorie"></div>
@@ -54,17 +62,26 @@ h1{margin:0;font-weight:900;font-size:clamp(32px,5vw,48px);line-height:1.05;flex
 .song{display:flex;align-items:center;gap:10px;background:var(--paper);color:var(--ink);border-radius:6px;padding:6px 14px 6px 8px;font-weight:500;text-align:left;overflow-wrap:anywhere;transition:transform .12s}
 .song:hover{transform:translateY(-2px)}
 .song::before{content:"";flex:none;width:28px;height:28px;border-radius:50%;background:radial-gradient(circle,var(--paper) 0 2px,var(--c) 2.5px 7px,#1c1018 7.5px 9px,#46323d 9.5px 10px,#1c1018 10.5px)}
+.songs.long{max-height:min(320px,42vh);overflow-y:auto;padding:4px 4px 4px 0}
+.song small{display:block;font-weight:400;font-size:13px;line-height:1.25;color:#6a5560}
+.suite{margin-top:10px;background:var(--hot);color:var(--ink);font-weight:700;border-radius:8px;padding:8px 12px;line-height:1.2}
 .song.dim{opacity:.3}.song.drag{opacity:.4}
 .plus{background:none;box-shadow:inset 0 0 0 2px var(--t);color:var(--t);border-radius:6px;width:44px;font-size:24px;line-height:1}
+.plus.more{width:auto;font-size:16px;padding:0 14px}
 @media(max-width:560px){.tier{gap:12px;padding-block:14px}.tier p{font-size:13px}.song{padding-right:11px}}
-#help{padding-block:18px 90px;margin:0;font-size:15px;opacity:.85}
+#help{padding-block:18px 14px;margin:0;font-size:15px;opacity:.85}
 </style>
 <main id="board"></main>
-<p id="help" class="wrap">Glisse un morceau pour le changer de catégorie, ou touche-le pour le déplacer, le renommer ou le supprimer.</p>
+<p id="help" class="wrap"></p>
+<div class="wrap" style="padding-bottom:90px"><button id="retire" type="button" hidden style="background:#3a2632;border-radius:8px;padding:0 16px">Retirer cette playlist</button></div>
 <style>
 dialog{border:0;border-radius:14px;background:var(--night);color:var(--paper);padding:22px;width:min(440px,calc(100vw - 32px));box-shadow:0 0 0 2px #6b4d5d}
 dialog::backdrop{background:#000a}
-dialog h2{margin:0 0 12px;font-size:22px}
+dialog h2{margin:0 0 12px;font-size:22px;line-height:1.2;overflow-wrap:anywhere}
+.fiche{display:flex;gap:14px;align-items:center;margin-bottom:12px}.fiche h2,.fiche p{margin:0}.fiche img{border-radius:8px;flex:none}
+#left{font-size:14px;opacity:.75}#dlg .pick button{opacity:1}
+#plink{width:100%;height:48px;border:0;border-radius:8px;padding:0 14px;background:var(--paper);color:var(--ink)}
+#perr{min-height:1.4em;margin:10px 0 0;color:#ffcf5c}#pgo{background:var(--hot)!important;color:var(--ink);font-weight:700;margin-left:auto}
 #name{width:100%;height:48px;border:0;border-radius:8px;padding:0 14px;background:var(--paper);color:var(--ink)}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
 .acts button{border-radius:8px;padding:0 16px;background:#3a2632}
@@ -73,134 +90,19 @@ dialog h2{margin:0 0 12px;font-size:22px}
 #toast[hidden]{display:none}
 #undo{background:var(--ink);color:var(--paper);border-radius:7px;padding:0 14px}#undo[hidden]{display:none}
 </style>
+<dialog id="pdlg" aria-labelledby="pt"><form id="padd"><h2 id="pt">Ajouter une playlist Deezer</h2>
+<p>Colle son lien. La playlist doit être publique.</p>
+<input id="plink" required inputmode="url" autocomplete="off" aria-label="Lien de la playlist" placeholder="https://www.deezer.com/fr/playlist/…"><p id="perr" role="status"></p>
+<div class="acts"><button type="button" id="pclose">Fermer</button><button id="pgo">Ajouter</button></div></form></dialog>
 <dialog id="how" aria-labelledby="ht"><h2 id="ht">Mettre la liste en ligne</h2>
 <p>La nouvelle liste est copiée. Sur GitHub (avec le compte propriétaire du dépôt) : sélectionne tout le contenu du fichier, colle, puis « Commit changes ». Le site se met à jour en une ou deux minutes.</p>
-<textarea id="json" readonly rows="5" aria-label="Contenu de musiques.json" style="width:100%;font:13px monospace"></textarea>
+<textarea id="json" readonly rows="5" aria-label="Contenu du fichier" style="width:100%;font:13px monospace"></textarea>
 <div class="acts"><button type="button" id="howx">Fermer</button><a id="gh" target="_blank" rel="noopener" style="margin-left:auto;background:var(--hot);color:var(--ink);font-weight:700;border-radius:8px;padding:10px 16px;text-decoration:none">Ouvrir GitHub</a></div></dialog>
-<dialog id="dlg" aria-labelledby="dt"><form id="edit" method="dialog"><h2 id="dt">Modifier la musique</h2>
+<dialog id="dlg" aria-labelledby="dt"><form id="edit" method="dialog"><div class="fiche"><img id="cov" alt="" width="84" height="84" hidden><div><h2 id="dt"></h2><p id="art"></p><p id="left"></p></div></div>
 <input id="name" maxlength="120" aria-label="Titre"><div class="pick" id="pick2" role="group" aria-label="Catégorie"></div>
-<div class="acts"><button type="button" id="del">Supprimer</button><button type="button" id="cancel">Fermer</button><button id="save">Enregistrer</button></div></form></dialog>
+<div class="acts"><button type="button" id="ext">Écouter l'extrait</button><button type="button" id="skip">Passer</button><button type="button" id="back">Revenir au précédent</button><button type="button" id="del">Supprimer</button><button type="button" id="cancel">Fermer</button><button id="save">Enregistrer</button></div></form></dialog>
 <div id="toast" role="status" hidden><span id="msg"></span><button id="undo" type="button">Annuler</button></div>
-<script src="stockage.js"></script>
-<script>
-{
-const $=i=>document.getElementById(i);
-const TIERS=[
- ['S+','Perfection','#ff4a36','#1c1018'],['S','Iconique','#ff8a1f','#1c1018'],
- ['A+',"C'est très fort",'#ffb91a','#1c1018'],['A',"C'est fort",'#ffe04a','#1c1018'],
- ['B','Bien','#7ad3f5','#1c1018'],['C',"C'est OK",'#5a9bff','#1c1018'],
- ['D','Une fois oui, mais pas deux','#7a4fa3','#fff8ef'],['E','Ça fait saigner les oreilles','#5c0f22','#fff8ef']];
-const WAIT=['?','À classer','#4a3a43','#fff8ef'];
-const ALL=[...TIERS,WAIT];
-let songs=[],db=null,ready=false,tier='A',edTier='A',editing=null,dragId=null,undoFn=null,timer,note='Chargement de la liste…';
-
-const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
-const inTier=t=>songs.filter(s=>s.tier===t).sort((a,b)=>a.order-b.order||(a.id<b.id?-1:1));
-const endOf=t=>{const l=inTier(t);return l.length?l[l.length-1].order+1:1};
-
-function picker(box,get,set){
-  box.replaceChildren(...ALL.map(([k,n,c,t])=>{
-    const b=el('button','',k==='?'?'À classer':k);b.type='button';b.title=n;
-    b.style.setProperty('--c',c);b.style.setProperty('--t',t);
-    b.setAttribute('aria-pressed',get()===k);
-    b.onclick=()=>{set(k);[...box.children].forEach((x,i)=>x.setAttribute('aria-pressed',ALL[i][0]===k))};
-    return b}));
-}
-const drawPick=()=>picker($('pick'),()=>tier,k=>{tier=k});
-
-function draw(){
-  if(dragId)return;
-  $('count').textContent=ready?songs.length+(songs.length>1?' musiques':' musique'):note;
-  const rows=inTier('?').length?[WAIT,...TIERS]:TIERS;
-  $('board').replaceChildren(...rows.map(([k,n,c,t])=>{
-    const s=el('section','tier wrap');s.style.setProperty('--c',c);s.style.setProperty('--t',t);
-    const h=el('div');h.append(el('h2','',k),el('p','',n));
-    const box=el('div','songs');
-    for(const m of inTier(k)){
-      const b=el('button','song',m.title);b.type='button';b.draggable=true;b.dataset.id=m.id;
-      b.onclick=()=>openEdit(m);
-      b.ondragstart=e=>{dragId=m.id;e.dataTransfer.setData('text/plain',m.title);e.dataTransfer.effectAllowed='move';b.classList.add('drag')};
-      b.ondragend=()=>{dragId=null;draw()};
-      box.append(b);
-    }
-    const p=el('button','plus','+');p.type='button';p.setAttribute('aria-label','Ajouter en '+k);
-    p.onclick=()=>{tier=k;drawPick();$('title').focus()};
-    box.append(p);s.append(h,box);
-    s.ondragover=e=>{if(dragId){e.preventDefault();s.classList.add('over')}};
-    s.ondragleave=e=>{if(!s.contains(e.relatedTarget))s.classList.remove('over')};
-    s.ondrop=e=>{e.preventDefault();const id=dragId;dragId=null;if(id)drop(id,k,e.target.closest('.song')?.dataset.id)};
-    return s}));
-  match();
-}
-function match(){
-  const q=norm($('title').value),hits=q.length>1?songs.filter(s=>norm(s.title).includes(q)):[];
-  const ids=new Set(hits.map(s=>s.id));
-  document.querySelectorAll('.song').forEach(b=>b.classList.toggle('dim',ids.size>0&&!ids.has(b.dataset.id)));
-  const same=hits.find(s=>norm(s.title)===q);
-  $('hint').textContent=same?`« ${same.title} » est déjà classée en ${same.tier==='?'?'« À classer »':same.tier}.`:'';
-  return same;
-}
-function toast(m,u){$('msg').textContent=m;undoFn=u||null;$('undo').hidden=!u;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,7000)}
-async function write(fn){
-  if(!db||!ready){toast("La liste n'est pas encore chargée, rien n'a été enregistré.");return false}
-  try{await fn();return true}catch(e){toast("Enregistrement impossible dans ce navigateur.");return false}
-}
-const put=s=>db.doc('songs/'+s.id).set({title:s.title,tier:s.tier,order:s.order});
-const label=k=>k==='?'?'« À classer »':k;
-
-async function drop(id,k,beforeId){
-  const s=songs.find(x=>x.id===id);if(!s||beforeId===id)return draw();
-  const old={...s},list=inTier(k).filter(x=>x.id!==id),i=list.findIndex(x=>x.id===beforeId);
-  let order;
-  if(i<0)order=list.length?list[list.length-1].order+1:1;
-  else order=i?(list[i-1].order+list[i].order)/2:list[i].order-1;
-  s.tier=k;s.order=order;draw();
-  if(await write(()=>put(s))){if(old.tier!==k)toast(`${s.title} passe en ${label(k)}`,()=>write(()=>put(old)))}
-  else{Object.assign(s,old);draw()}
-}
-function openEdit(m){editing={...m};edTier=m.tier;$('name').value=m.title;picker($('pick2'),()=>edTier,k=>{edTier=k});$('dlg').showModal()}
-
-$('add').onsubmit=async e=>{
-  e.preventDefault();const title=$('title').value.trim();
-  if(!title){$('title').focus();return}
-  if(match())return;
-  const s={id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),title,tier,order:endOf(tier)};
-  $('go').disabled=true;
-  if(await write(()=>put(s))){$('title').value='';match();toast(`${title} ajoutée en ${label(s.tier)}`,()=>write(()=>db.doc('songs/'+s.id).delete()))}
-  $('go').disabled=false;$('title').focus();
-};
-$('title').oninput=match;
-$('edit').onsubmit=async e=>{
-  e.preventDefault();const old=editing,title=$('name').value.trim();if(!title)return;
-  const s={...old,title,tier:edTier,order:edTier===old.tier?old.order:endOf(edTier)};
-  $('dlg').close();
-  if(s.title===old.title&&s.tier===old.tier)return;
-  if(await write(()=>put(s)))toast('Modification enregistrée',()=>write(()=>put(old)));
-};
-$('del').onclick=async()=>{const old=editing;$('dlg').close();if(await write(()=>db.doc('songs/'+old.id).delete()))toast(`${old.title} supprimée`,()=>write(()=>put(old)))};
-$('cancel').onclick=()=>$('dlg').close();
-$('undo').onclick=()=>{const f=undoFn;$('toast').hidden=true;f&&f()};
-$('copy').onclick=async()=>{
-  const txt=ALL.filter(([k])=>k!=='?'||inTier('?').length).map(([k,n])=>[`${k} : ${n}`,...inTier(k).map(s=>'- '+s.title)].join('\n')).join('\n\n');
-  try{await navigator.clipboard.writeText(txt);toast('Liste copiée')}catch{toast('Copie refusée par le navigateur')}
-};
-
-async function start(d){
-  if(d?.tier)tier=d.tier;if(d?.t)$('title').value=d.t;
-  drawPick();draw();
-  const late=setTimeout(()=>{note='La liste met du temps à charger. Recharge la page si rien ne vient.';draw()},10000);
-  db=await window.stockage.ouvrir();
-  if(!db){clearTimeout(late);note='Impossible de charger la liste.';draw();return}
-  db.collection('songs').onSnapshot(q=>{
-    if(!q.docs.length&&q.metadata?.fromCache)return;
-    clearTimeout(late);ready=true;
-    songs=q.docs.map(x=>{const v=x.data();return{id:x.id,title:String(v.title??''),tier:ALL.some(t=>t[0]===v.tier)?v.tier:'?',order:Number(v.order)||0}});
-    draw();
-  },()=>{clearTimeout(late);note='Impossible de charger la liste.';draw()});
-}
-start({});
-}
-</script>
+<script src="stockage.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

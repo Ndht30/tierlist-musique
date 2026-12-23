@@ -1,0 +1,218 @@
+{
+const $=i=>document.getElementById(i);
+const TIERS=[
+ ['S+','Perfection','#ff4a36','#1c1018'],['S','Iconique','#ff8a1f','#1c1018'],
+ ['A+',"C'est très fort",'#ffb91a','#1c1018'],['A',"C'est fort",'#ffe04a','#1c1018'],
+ ['B','Bien','#7ad3f5','#1c1018'],['C',"C'est OK",'#5a9bff','#1c1018'],
+ ['D','Une fois oui, mais pas deux','#7a4fa3','#fff8ef'],['E','Ça fait saigner les oreilles','#5c0f22','#fff8ef']];
+const WAIT=['?','À classer','#4a3a43','#fff8ef'];
+const ALL=[...TIERS,WAIT],PAS=40;
+const S=window.stockage;
+let vue='musiques',songs=[],pret=false,note='Chargement de la liste…';
+let tier='A',edTier='A',editing=null,suite=false,passes=new Set(),pile=[];
+let dragId=null,undoFn=null,timer,montre=PAS,son=null;
+
+const estPl=()=>vue!=='musiques';
+const fichier=()=>estPl()?'playlists':'musiques';
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const inTier=t=>songs.filter(s=>s.tier===t).sort((a,b)=>a.order-b.order||(a.id<b.id?-1:1));
+const endOf=t=>{const l=inTier(t);return l.length?l[l.length-1].order+1:1};
+const label=k=>k==='?'?'« À classer »':k;
+const trouve=(s,q)=>{const t=norm(s.title+' '+(s.artist||''));return q.split(' ').every(m=>t.includes(m))};
+
+function picker(box,get,set){
+  box.replaceChildren(...ALL.map(([k,n,c,t])=>{
+    const b=el('button','',k==='?'?'À classer':k);b.type='button';b.title=n;
+    b.style.setProperty('--c',c);b.style.setProperty('--t',t);
+    b.setAttribute('aria-pressed',get()===k);
+    b.onclick=()=>{set(k);[...box.children].forEach((x,i)=>x.setAttribute('aria-pressed',ALL[i][0]===k))};
+    return b}));
+}
+const drawPick=()=>picker($('pick'),()=>tier,k=>{tier=k});
+
+function drawTabs(){
+  const l=[{id:'musiques',nom:'Notre tierlist'},...S.playlists()];
+  $('tabs').replaceChildren(...l.map(p=>{
+    const b=el('button','',p.nom);b.type='button';b.setAttribute('aria-current',p.id===vue?'page':'false');
+    b.onclick=()=>{location.hash=p.id==='musiques'?'':'playlist-'+p.id};return b}));
+  const a=el('button','new','+ Playlist Deezer');a.type='button';a.onclick=()=>{$('perr').textContent='';$('pdlg').showModal()};
+  $('tabs').append(a);
+}
+function draw(){
+  if(dragId)return;
+  const pl=estPl(),q=pl?norm($('title').value):'';
+  const vus=q?songs.filter(s=>trouve(s,q)):songs;
+  const reste=inTier('?').length,classes=songs.length-reste;
+  $('count').textContent=note||(pl?`${classes} classées, ${reste} à classer`:songs.length+(songs.length>1?' musiques':' musique'));
+  $('sync').hidden=!pret||!S.modifie(fichier());
+  const rows=reste?[WAIT,...TIERS]:TIERS;
+  $('board').replaceChildren(...rows.map(([k,n,c,t])=>{
+    let l=inTier(k);if(q)l=l.filter(s=>vus.includes(s));
+    if(q&&!l.length)return null;
+    const s=el('section','tier wrap');s.style.setProperty('--c',c);s.style.setProperty('--t',t);
+    const h=el('div');h.append(el('h2','',k),el('p','',n));
+    if(pl&&k==='?'&&!q){const b=el('button','suite','Trier une par une');b.type='button';b.onclick=()=>{suite=true;passes=new Set();pile=[];suivante()};h.append(b)}
+    const box=el('div',pl&&k==='?'?'songs long':'songs'),max=pl&&k==='?'?montre:Infinity;
+    for(const m of l.slice(0,max)){
+      const b=el('button','song');b.type='button';b.draggable=true;b.dataset.id=m.id;
+      const x=el('span','',m.title);if(m.artist)x.append(el('small','',m.artist));b.append(x);
+      b.onclick=()=>{suite=false;openEdit(m)};
+      b.ondragstart=e=>{dragId=m.id;e.dataTransfer.setData('text/plain',m.title);e.dataTransfer.effectAllowed='move';b.classList.add('drag')};
+      b.ondragend=()=>{dragId=null;draw()};
+      box.append(b);
+    }
+    if(l.length>max){const b=el('button','plus more',`Afficher plus (${l.length-max})`);b.type='button';b.onclick=()=>{const y=box.scrollTop;montre+=PAS*3;draw();document.querySelector('.long').scrollTop=y};box.append(b)}
+    if(!pl){const p=el('button','plus','+');p.type='button';p.setAttribute('aria-label','Ajouter en '+k);p.onclick=()=>{tier=k;drawPick();$('title').focus()};box.append(p)}
+    s.append(h,box);
+    s.ondragover=e=>{if(dragId){e.preventDefault();s.classList.add('over')}};
+    s.ondragleave=e=>{if(!s.contains(e.relatedTarget))s.classList.remove('over')};
+    s.ondrop=e=>{e.preventDefault();const id=dragId;dragId=null;if(id)drop(id,k,e.target.closest('.song')?.dataset.id)};
+    return s}).filter(Boolean));
+  if(pl)$('hint').textContent=q&&!vus.length&&!note?'Aucun morceau trouvé dans cette playlist.':'';
+  else match();
+}
+function match(){
+  const q=norm($('title').value),hits=q.length>1?songs.filter(s=>trouve(s,q)):[];
+  const ids=new Set(hits.map(s=>s.id));
+  document.querySelectorAll('.song').forEach(b=>b.classList.toggle('dim',ids.size>0&&!ids.has(b.dataset.id)));
+  const same=hits.find(s=>norm(s.title)===q);
+  $('hint').textContent=same?`« ${same.title} » est déjà classée en ${label(same.tier)}.`:'';
+  return same;
+}
+function toast(m,u){$('msg').textContent=m;undoFn=u||null;$('undo').hidden=!u;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,7000)}
+
+// Remplace, ajoute (s) ou enlève (null) un morceau, puis enregistre
+function ecrire(id,s){
+  if(!pret){toast("La liste n'est pas encore chargée, rien n'a été enregistré.");return false}
+  const avant=songs;songs=songs.filter(x=>x.id!==id);if(s)songs.push(s);
+  try{S.enregistrer(vue,songs)}catch{songs=avant;toast('Enregistrement impossible dans ce navigateur.');draw();return false}
+  draw();return true;
+}
+const annule=(id,s,v=vue)=>()=>{if(v===vue)ecrire(id,s);else toast("Reviens sur l'autre liste pour annuler.")};
+
+function drop(id,k,beforeId){
+  const old=songs.find(x=>x.id===id);if(!old||beforeId===id)return draw();
+  const list=inTier(k).filter(x=>x.id!==id),i=list.findIndex(x=>x.id===beforeId);
+  const order=i<0?(list.length?list[list.length-1].order+1:1):i?(list[i-1].order+list[i].order)/2:list[i].order-1;
+  if(ecrire(id,{...old,tier:k,order})&&old.tier!==k)toast(`${old.title} passe en ${label(k)}`,annule(id,old));
+}
+
+function stopSon(){son?.pause();son=null;$('ext').textContent="Écouter l'extrait"}
+function openEdit(m){
+  stopSon();editing={...m};edTier=m.tier;
+  const pl=estPl();
+  $('dt').textContent=pl?m.title:'Modifier la musique';$('art').textContent=pl?m.artist:'';
+  $('cov').hidden=!(pl&&m.cover);if(pl&&m.cover)$('cov').src=m.cover;
+  $('name').hidden=pl;$('name').value=m.title;
+  $('del').hidden=$('save').hidden=pl;$('ext').hidden=!pl;
+  $('skip').hidden=!suite;$('back').hidden=!suite||!pile.length;
+  $('left').textContent=suite?`Encore ${inTier('?').length} à classer`:'';
+  picker($('pick2'),()=>edTier,k=>{edTier=k;if(pl)ranger(k)});
+  if(!$('dlg').open)$('dlg').showModal();
+}
+// Dans une playlist, toucher une catégorie range tout de suite
+function ranger(k){
+  const old=editing;
+  if(k!==old.tier){
+    if(!ecrire(old.id,{...old,tier:k,order:endOf(k)}))return;
+    if(suite)pile.push(old);else toast(`${old.title} passe en ${label(k)}`,annule(old.id,old));
+  }else if(suite)passes.add(old.id);
+  suite?suivante():$('dlg').close();
+}
+function suivante(){
+  const m=inTier('?').find(s=>!passes.has(s.id));
+  if(m)openEdit(m);else{$('dlg').close();toast(inTier('?').length?'Tu as fait le tour des morceaux restants.':'Tout est classé.')}
+}
+$('skip').onclick=()=>{passes.add(editing.id);suivante()};
+$('back').onclick=()=>{const s=pile.pop();if(s&&ecrire(s.id,s))openEdit(s)};
+$('ext').onclick=async()=>{
+  if(son)return stopSon();
+  const m=editing;$('ext').textContent='Chargement…';
+  try{
+    const u=await S.extrait(m);
+    if(editing?.id!==m.id||!$('dlg').open)return;
+    if(!u){$('ext').textContent="Pas d'extrait";return}
+    son=new Audio(u);son.onended=stopSon;$('ext').textContent='Arrêter';await son.play();
+  }catch{if(editing?.id===m.id){son=null;$('ext').textContent='Extrait indisponible'}}
+};
+$('dlg').onclose=stopSon;
+
+$('add').onsubmit=e=>{
+  e.preventDefault();const title=$('title').value.trim();
+  if(!title){$('title').focus();return}
+  if(estPl()){const q=norm(title),l=[WAIT,...TIERS].flatMap(t=>inTier(t[0])).filter(s=>trouve(s,q));if(q&&l.length){suite=false;openEdit(l[0])}return}
+  if(match())return;
+  const s={id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),title,tier,order:endOf(tier)};
+  if(ecrire(s.id,s)){$('title').value='';match();toast(`${title} ajoutée en ${label(s.tier)}`,annule(s.id,null))}
+  $('title').focus();
+};
+$('title').oninput=()=>{if(estPl()){montre=PAS;draw()}else match()};
+$('edit').onsubmit=e=>{
+  e.preventDefault();if(estPl())return;
+  const old=editing,title=$('name').value.trim();if(!title)return;
+  $('dlg').close();
+  if(title===old.title&&edTier===old.tier)return;
+  if(ecrire(old.id,{...old,title,tier:edTier,order:edTier===old.tier?old.order:endOf(edTier)}))toast('Modification enregistrée',annule(old.id,old));
+};
+$('del').onclick=()=>{const old=editing;$('dlg').close();if(ecrire(old.id,null))toast(`${old.title} supprimée`,annule(old.id,old))};
+$('cancel').onclick=()=>$('dlg').close();
+$('undo').onclick=()=>{const f=undoFn;$('toast').hidden=true;f&&f()};
+$('copy').onclick=async()=>{
+  const l=estPl()?TIERS:ALL.filter(([k])=>k!=='?'||inTier('?').length);
+  const txt=l.map(([k,n])=>[`${k} : ${n}`,...inTier(k).map(s=>'- '+s.title+(s.artist?' ('+s.artist+')':''))].join('\n')).join('\n\n');
+  try{await navigator.clipboard.writeText(txt);toast(estPl()?'Morceaux classés copiés':'Liste copiée')}catch{toast('Copie refusée par le navigateur')}
+};
+
+// Mise en ligne
+const compte=location.hostname.split('.')[0],depot=location.pathname.split('/')[1];
+$('pub').onclick=async()=>{
+  $('json').value=S.texte(fichier());$('gh').href=`https://github.com/${compte}/${depot}/edit/main/${fichier()}.json`;
+  $('how').showModal();
+  try{await navigator.clipboard.writeText($('json').value)}catch{$('json').select()}
+};
+$('howx').onclick=()=>$('how').close();
+$('reset').onclick=()=>{
+  if(!confirm(estPl()?'Effacer tes changements non mis en ligne sur toutes les playlists ?':'Effacer tes changements non mis en ligne ?'))return;
+  S.annuler(fichier());$('toast').hidden=true;ouvrir();
+};
+
+// Playlists
+$('padd').onsubmit=async e=>{
+  e.preventDefault();$('perr').textContent='Recherche de la playlist…';$('pgo').disabled=true;
+  try{
+    const id=await S.ajouter($('plink').value);
+    $('plink').value='';$('pdlg').close();location.hash='playlist-'+id;drawTabs();
+  }catch(x){
+    $('perr').textContent=x.message==='lien'?"Colle le lien complet de la playlist, avec /playlist/ suivi d'un numéro.":'Playlist introuvable. Vérifie le lien et que la playlist est publique sur Deezer.';
+  }
+  $('pgo').disabled=false;
+};
+$('pclose').onclick=()=>$('pdlg').close();
+$('retire').onclick=()=>{
+  if(!confirm('Retirer cette playlist et son classement ?'))return;
+  S.retirer(vue);location.hash='';
+};
+
+async function ouvrir(){
+  const id=location.hash.replace('#playlist-','');
+  const v=vue=S.playlists().some(p=>p.id===id)?id:'musiques',pl=estPl();
+  if($('dlg').open)$('dlg').close();
+  pret=!pl;note=pl?'Lecture de la playlist chez Deezer…':'';montre=PAS;songs=S.classes(v);
+  $('title').value='';$('title').placeholder=pl?'Chercher un titre ou un artiste':'Ajouter une musique';
+  $('title').setAttribute('aria-label',$('title').placeholder);
+  $('go').hidden=$('pick').hidden=pl;$('retire').hidden=!pl;
+  $('help').textContent=pl?'Touche un morceau pour le ranger, ou glisse-le dans une catégorie. Les nouveaux titres de la playlist Deezer arrivent seuls dans « À classer ».':'Glisse un morceau pour le changer de catégorie, ou touche-le pour le déplacer, le renommer ou le supprimer.';
+  drawTabs();draw();
+  if(!pl)return;
+  try{
+    const l=await S.aClasser(v,(a,t)=>{if(vue===v){note=`${a} titres lus sur ${t}…`;$('count').textContent=note}});
+    if(vue!==v)return;
+    songs=[...S.classes(v),...l];note='';
+  }catch{if(vue!==v)return;note='Deezer ne répond pas : seuls les morceaux classés sont affichés.'}
+  pret=true;draw();
+}
+addEventListener('hashchange',ouvrir);
+drawPick();draw();
+S.demarrer().then(ouvrir,()=>{note='Impossible de charger la liste. Recharge la page.';draw()});
+}
