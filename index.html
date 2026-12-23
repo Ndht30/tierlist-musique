@@ -31,7 +31,8 @@ h1{margin:0;font-weight:900;font-size:clamp(32px,5vw,48px);line-height:1.05;flex
 .pick{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .pick button{flex:1 0 44px;border-radius:8px;font-weight:700;background:var(--c);color:var(--t);padding:0 8px;opacity:.5;white-space:nowrap}
 .pick button[aria-pressed=true]{opacity:1;box-shadow:inset 0 0 0 3px var(--night),0 0 0 3px var(--paper)}
-#hint{margin:8px 0 0;font-size:14px;color:#ffcf5c}#hint:empty{display:none}
+#hint{margin:8px 0 0;font-size:14px;color:#ffcf5c}#hint:empty,#res:empty{display:none}
+#res{margin-top:8px;max-height:min(210px,32vh);overflow-y:auto;padding:0 4px 4px 0;--c:#4a3a43;--t:#fff8ef}#res p{margin:0 0 6px;font-size:14px}#res .songs{max-height:none;padding:2px}
 </style>
 <header class="wrap"><h1>Tierlist musique</h1><span id="count"></span><span id="etat" role="status"></span><button id="copy" type="button">Copier la liste</button></header>
 <style>
@@ -45,7 +46,7 @@ h1{margin:0;font-weight:900;font-size:clamp(32px,5vw,48px);line-height:1.05;flex
 <form id="add" class="wrap" autocomplete="off">
   <div class="line"><input id="title" maxlength="120" aria-label="Titre de la musique" placeholder="Ajouter une musique"><button id="go">Ajouter</button></div>
   <div class="pick" id="pick" role="group" aria-label="Catégorie"></div>
-  <p id="hint" aria-live="polite"></p>
+  <p id="hint" aria-live="polite"></p><div id="res"></div>
 </form>
 <style>
 #sync{background:var(--paper);color:var(--ink);display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding-block:10px}
@@ -62,7 +63,7 @@ h1{margin:0;font-weight:900;font-size:clamp(32px,5vw,48px);line-height:1.05;flex
 .song{display:flex;align-items:center;gap:10px;background:var(--paper);color:var(--ink);border-radius:6px;padding:6px 14px 6px 8px;font-weight:500;text-align:left;overflow-wrap:anywhere;transition:transform .12s}
 .song:hover{transform:translateY(-2px)}
 .song::before{content:"";flex:none;width:28px;height:28px;border-radius:50%;background:radial-gradient(circle,var(--paper) 0 2px,var(--c) 2.5px 7px,#1c1018 7.5px 9px,#46323d 9.5px 10px,#1c1018 10.5px)}
-.songs.long{max-height:min(320px,42vh);overflow-y:auto;padding:4px 4px 4px 0}
+.songs.long{max-height:70vh;overflow-y:auto;padding:4px 4px 4px 0}
 .song small{display:block;font-weight:400;font-size:13px;line-height:1.25;color:#6a5560}
 .suite{margin-top:10px;background:var(--hot);color:var(--ink);font-weight:700;border-radius:8px;padding:8px 12px;line-height:1.2}
 .song mark{background:#ffcf5c;color:inherit;border-radius:3px}.song.hit{box-shadow:0 0 0 3px var(--ink),0 0 0 6px #fff}
@@ -129,7 +130,7 @@ dialog h2{margin:0 0 12px;font-size:22px;line-height:1.2;overflow-wrap:anywhere}
 </style>
 <div id="dock" aria-hidden="true" hidden></div>
 <div id="toast" role="status" hidden><span id="msg"></span><button id="undo" type="button">Annuler</button></div>
-<script src="stockage.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="stockage.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

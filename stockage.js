@@ -140,6 +140,15 @@ async function pool(id,avance){
 window.stockage={
   async demarrer(etat,fusion){
     surEtat=etat;surFusion=fusion;
+    await this.charger();
+    // Un autre onglet vient d'enregistrer : on reprend sa version
+    let t;addEventListener('storage',e=>{
+      if(e.key===CLE_API)cleApi=e.newValue;
+      else if(!Object.values(CLES).includes(e.key))return;
+      clearTimeout(t);t=setTimeout(()=>this.charger().then(()=>surFusion(),()=>{}),400);
+    });
+  },
+  async charger(){
     for(const f of ['musiques','playlists'])poserEnLigne(f,await lire(f)),copieEnLigne(f);
     for(const f of ['musiques','playlists']){
       const l=lireLocal(CLES[f]);if(!Array.isArray(l))continue;
