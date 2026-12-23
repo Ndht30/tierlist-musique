@@ -48,18 +48,18 @@ function draw(){
   barre();
   const rows=reste?[WAIT,...TIERS]:TIERS;
   $('board').replaceChildren(...rows.map(([k,n,c,t])=>{
-    let l=inTier(k);if(q)l=l.filter(s=>vus.includes(s));
-    if(q&&!l.length)return null;
+    // Pendant une recherche, « À classer » ne montre que les résultats ; la tierlist reste entière
+    let l=inTier(k);if(q&&k==='?'){l=l.filter(s=>vus.includes(s));if(!l.length)return null}
     const s=el('section','tier wrap');s.style.setProperty('--c',c);s.style.setProperty('--t',t);
-    const h=el('div');h.append(el('h2','',k),el('p','',n));
+    const h=el('div');h.append(el('h2','',k),el('p','',q&&k==='?'?`${l.length} trouvée${l.length>1?'s':''} à classer`:n));
     if(pl&&k==='?'&&!q){const b=el('button','suite','Trier une par une');b.type='button';b.onclick=()=>{suite=true;passes=new Set();pile=[];suivante()};const d=el('button','suite deux','Reprendre notre tierlist');d.type='button';d.onclick=relier;h.append(b,d)}
     const box=el('div',pl&&k==='?'?'songs long':'songs'),max=pl&&k==='?'?montre:Infinity;
     for(const m of l.slice(0,max)){
-      const b=el('button','song');b.type='button';b.draggable=true;b.dataset.id=m.id;
-      const x=el('span','',m.title);if(m.artist)x.append(el('small','',m.artist));b.append(x);
+      const b=el('button',q&&k!=='?'?vus.includes(m)?'song hit':'song dim':'song');b.type='button';b.draggable=true;b.dataset.id=m.id;
+      const x=el('span');x.append(...surligne(m.title,q));if(m.artist){const a=el('small');a.append(...surligne(m.artist,q));x.append(a)}b.append(x);
       b.onclick=()=>{suite=false;openEdit(m)};
-      b.ondragstart=e=>{dragId=m.id;e.dataTransfer.setData('text/plain',m.title);e.dataTransfer.effectAllowed='move';b.classList.add('drag')};
-      b.ondragend=()=>{dragId=null;draw()};
+      b.ondragstart=e=>{dragId=m.id;e.dataTransfer.setData('text/plain',m.title);e.dataTransfer.effectAllowed='move';b.classList.add('drag');setTimeout(()=>{if(dragId)$('dock').hidden=false})};
+      b.ondragend=()=>{dragId=null;$('dock').hidden=true;draw()};
       box.append(b);
     }
     if(l.length>max){const b=el('button','plus more',`Afficher plus (${l.length-max})`);b.type='button';b.onclick=()=>{const y=box.scrollTop;montre+=PAS*3;draw();document.querySelector('.long').scrollTop=y};box.append(b)}
@@ -67,15 +67,34 @@ function draw(){
     s.append(h,box);
     s.ondragover=e=>{if(dragId){e.preventDefault();s.classList.add('over')}};
     s.ondragleave=e=>{if(!s.contains(e.relatedTarget))s.classList.remove('over')};
-    s.ondrop=e=>{e.preventDefault();const id=dragId;dragId=null;if(id)drop(id,k,e.target.closest('.song')?.dataset.id)};
+    s.ondrop=e=>{e.preventDefault();const id=dragId;dragId=null;$('dock').hidden=true;if(id)drop(id,k,e.target.closest('.song')?.dataset.id)};
     return s}).filter(Boolean));
-  if(pl)$('hint').textContent=q&&!vus.length&&!note?'Aucun morceau trouvé dans cette playlist.':'';
+  if(pl){
+    const c=vus.filter(s=>s.tier!=='?');
+    $('hint').textContent=!q||note?'':!vus.length?'Aucun morceau trouvé dans cette playlist.':
+      c.length?`Déjà classée${c.length>1?'s':''} : ${c.slice(0,4).map(s=>`${s.title} (${s.tier})`).join(', ')}${c.length>4?'…':''}`:'';
+  }
   else match();
 }
+// Entoure de <mark> les mots cherchés, sans tenir compte des accents
+function surligne(t,q){
+  if(!q)return[t];
+  const c=[...t],plat=c.map(x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()[0]||' ').join(''),on=[];
+  for(const m of q.split(' '))for(let i=plat.indexOf(m);i>=0;i=plat.indexOf(m,i+1))for(let j=0;j<m.length;j++)on[i+j]=true;
+  const o=[];
+  for(let i=0;i<c.length;){let j=i;while(j<c.length&&!!on[j]===!!on[i])j++;const x=c.slice(i,j).join('');o.push(on[i]?el('mark','',x):x);i=j}
+  return o;
+}
+// Barre des catégories, visible en bas de l'écran tant qu'on tient un morceau
+$('dock').append(...TIERS.map(([k,n,c,t])=>{
+  const d=el('div','',k);d.style.setProperty('--c',c);d.style.setProperty('--t',t);
+  d.ondragover=e=>{e.preventDefault();d.classList.add('over')};d.ondragleave=()=>d.classList.remove('over');
+  d.ondrop=e=>{e.preventDefault();const id=dragId;dragId=null;d.classList.remove('over');$('dock').hidden=true;if(id)drop(id,k)};
+  return d}));
 function match(){
   const q=norm($('title').value),hits=q.length>1?songs.filter(s=>trouve(s,q)):[];
   const ids=new Set(hits.map(s=>s.id));
-  document.querySelectorAll('.song').forEach(b=>b.classList.toggle('dim',ids.size>0&&!ids.has(b.dataset.id)));
+  document.querySelectorAll('.song').forEach(b=>{b.classList.toggle('dim',ids.size>0&&!ids.has(b.dataset.id));b.classList.toggle('hit',ids.has(b.dataset.id))});
   const same=hits.find(s=>norm(s.title)===q);
   $('hint').textContent=same?`« ${same.title} » est déjà classée en ${label(same.tier)}.`:'';
   return same;
@@ -105,7 +124,7 @@ function openEdit(m){
   $('dt').textContent=pl?m.title:'Modifier la musique';$('art').textContent=pl?m.artist:'';
   $('cov').hidden=!(pl&&m.cover);if(pl&&m.cover)$('cov').src=m.cover;
   $('name').hidden=pl;$('name').value=m.title;
-  $('del').hidden=$('save').hidden=pl;$('ext').hidden=!pl;
+  $('del').hidden=$('save').hidden=pl;$('ext').hidden=!pl;$('dz').hidden=!pl;if(pl)$('dz').href='https://www.deezer.com/track/'+m.id.slice(1);
   $('skip').hidden=!suite;$('back').hidden=!suite||!pile.length;
   $('left').textContent=suite?`Encore ${inTier('?').length} à classer`:'';
   picker($('pick2'),()=>edTier,k=>{edTier=k;if(pl)ranger(k)});
@@ -147,7 +166,7 @@ $('add').onsubmit=e=>{
   if(ecrire(s.id,s)){$('title').value='';match();toast(`${title} ajoutée en ${label(s.tier)}`,annule(s.id,null))}
   $('title').focus();
 };
-$('title').oninput=()=>{if(estPl()){montre=PAS;draw()}else match()};
+$('title').oninput=()=>{if(estPl()){montre=PAS;draw();const y=$('add').offsetTop;if($('board').getBoundingClientRect().top<0)scrollTo(0,y)}else match()};
 $('edit').onsubmit=e=>{
   e.preventDefault();if(estPl())return;
   const old=editing,title=$('name').value.trim();if(!title)return;
@@ -276,7 +295,7 @@ async function ouvrir(){
   $('title').value='';$('title').placeholder=pl?'Chercher un titre ou un artiste':'Ajouter une musique';
   $('title').setAttribute('aria-label',$('title').placeholder);
   $('go').hidden=$('pick').hidden=pl;$('retire').hidden=!pl;
-  $('help').textContent=pl?'Touche un morceau pour le ranger, ou glisse-le dans une catégorie. Les nouveaux titres de la playlist Deezer arrivent seuls dans « À classer ».':'Glisse un morceau pour le changer de catégorie, ou touche-le pour le déplacer, le renommer ou le supprimer.';
+  $('help').textContent=pl?'Glisse un morceau dans une catégorie, ou touche-le pour le ranger. Les nouveaux titres de la playlist Deezer arrivent seuls dans « À classer ».':'Glisse un morceau pour le changer de catégorie, ou touche-le pour le déplacer, le renommer ou le supprimer.';
   drawTabs();draw();
   if(!pl)return;
   try{
