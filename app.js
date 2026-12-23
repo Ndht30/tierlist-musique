@@ -179,7 +179,7 @@ function candidats(titre,l){
 function relier(){
   const attente=inTier('?'),faits=songs.filter(s=>s.tier!=='?'),lignes=[],absents=[],deja=[];
   for(const m of S.classes('musiques').filter(m=>m.tier!=='?')){
-    if(candidats(m.title,faits)[0]?.n>=.95){deja.push(m.title);continue}
+    if(candidats(m.title,faits).some(x=>x.n>=.95||x.s.tier===m.tier&&x.n>=.7)){deja.push(m.title);continue}
     const c=candidats(m.title,attente);
     c.length?lignes.push({m,c,sur:c[0].n>=.9&&!(c[1]?.n>=c[0].n-.02)}):absents.push(m.title);
   }
