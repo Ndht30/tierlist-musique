@@ -52,7 +52,7 @@ function draw(){
     if(q&&!l.length)return null;
     const s=el('section','tier wrap');s.style.setProperty('--c',c);s.style.setProperty('--t',t);
     const h=el('div');h.append(el('h2','',k),el('p','',n));
-    if(pl&&k==='?'&&!q){const b=el('button','suite','Trier une par une');b.type='button';b.onclick=()=>{suite=true;passes=new Set();pile=[];suivante()};h.append(b)}
+    if(pl&&k==='?'&&!q){const b=el('button','suite','Trier une par une');b.type='button';b.onclick=()=>{suite=true;passes=new Set();pile=[];suivante()};const d=el('button','suite deux','Reprendre notre tierlist');d.type='button';d.onclick=relier;h.append(b,d)}
     const box=el('div',pl&&k==='?'?'songs long':'songs'),max=pl&&k==='?'?montre:Infinity;
     for(const m of l.slice(0,max)){
       const b=el('button','song');b.type='button';b.draggable=true;b.dataset.id=m.id;
@@ -162,6 +162,56 @@ $('copy').onclick=async()=>{
   const l=estPl()?TIERS:ALL.filter(([k])=>k!=='?'||inTier('?').length);
   const txt=l.map(([k,n])=>[`${k} : ${n}`,...inTier(k).map(s=>'- '+s.title+(s.artist?' ('+s.artist+')':''))].join('\n')).join('\n\n');
   try{await navigator.clipboard.writeText(txt);toast(estPl()?'Morceaux classés copiés':'Liste copiée')}catch{toast('Copie refusée par le navigateur')}
+};
+
+// Retrouver dans la playlist les musiques de « Notre tierlist »
+const paires=t=>{t=t.replace(/ /g,'');const o=new Set();for(let i=0;i<t.length-1;i++)o.add(t.slice(i,i+2));return o};
+const proche=(a,b)=>{const x=paires(a),y=paires(b);let c=0;for(const k of x)if(y.has(k))c++;return 2*c/((x.size+y.size)||1)};
+function candidats(titre,l){
+  const q=norm(titre);
+  return l.map(s=>{
+    const t=norm(s.title),court=norm(s.title.replace(/\s*[([].*$/,'')),a=norm(s.artist);
+    let n=Math.max(proche(q,t),proche(q,court),proche(q,court+' '+a));
+    if(q.length>2&&(' '+t+' ').includes(' '+q+' '))n=Math.max(n,.85);
+    if(q===t||q===court||q===court+' '+a)n=1;
+    return{s,n}}).filter(x=>x.n>=.55).sort((x,y)=>y.n-x.n).slice(0,6);
+}
+function relier(){
+  const attente=inTier('?'),faits=songs.filter(s=>s.tier!=='?'),lignes=[],absents=[],deja=[];
+  for(const m of S.classes('musiques').filter(m=>m.tier!=='?')){
+    if(candidats(m.title,faits)[0]?.n>=.95){deja.push(m.title);continue}
+    const c=candidats(m.title,attente);
+    c.length?lignes.push({m,c,sur:c[0].n>=.9&&!(c[1]?.n>=c[0].n-.02)}):absents.push(m.title);
+  }
+  // Un même morceau n'est proposé d'office qu'une fois : au titre le plus proche
+  const pris=new Set();
+  lignes.sort((a,b)=>b.c[0].n-a.c[0].n);
+  for(const l of lignes)if(l.sur){const id=l.c[0].s.id;if(pris.has(id))l.sur=false;else pris.add(id)}
+  lignes.sort((a,b)=>b.sur-a.sur);
+  $('rlist').replaceChildren(...lignes.map(({m,c,sur},i)=>{
+    const d=el('div','lien'),o=el('input'),sel=el('select'),a=el('a','','Écouter');
+    o.type='checkbox';o.checked=sur;o.id='r'+i;
+    const lab=el('label','',`${m.tier}  ${m.title}`);lab.htmlFor=o.id;
+    sel.setAttribute('aria-label','Morceau pour '+m.title);
+    sel.append(...c.map(({s})=>{const x=el('option','',`${s.title} (${s.artist})`);x.value=s.id;return x}));
+    a.target='_blank';a.rel='noopener';
+    const maj=()=>{a.href='https://www.deezer.com/track/'+sel.value.slice(1)};maj();
+    sel.onchange=()=>{o.checked=true;maj();compte2()};o.onchange=compte2;
+    d.dataset.tier=m.tier;d.append(o,lab,sel,a);return d}));
+  $('rabs').textContent=(absents.length?'Pas trouvées dans la playlist : '+absents.join(', ')+'. ':'')+(deja.length?'Déjà classées ici : '+deja.join(', ')+'.':'');
+  compte2();$('rdlg').showModal();
+}
+const coches=()=>[...document.querySelectorAll('.lien')].filter(d=>d.querySelector('input').checked);
+function compte2(){const n=coches().length;$('rgo').textContent=`Classer ${n} morceau${n>1?'x':''}`;$('rgo').disabled=!n}
+$('rclose').onclick=()=>$('rdlg').close();
+$('rgo').onclick=()=>{
+  const avant=songs.map(s=>({...s}));let n=0;
+  for(const d of coches()){
+    const id=d.querySelector('select').value,s=songs.find(x=>x.id===id);if(!s||s.tier!=='?')continue;
+    const order=endOf(d.dataset.tier);songs=songs.map(x=>x===s?{...s,tier:d.dataset.tier,order}:x);n++;
+  }
+  try{S.enregistrer(vue,songs);toast(`${n} morceaux classés`)}catch{songs=avant;toast('Enregistrement impossible dans ce navigateur.')}
+  $('rdlg').close();draw();
 };
 
 // Sauvegarde
