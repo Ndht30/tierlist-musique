@@ -21,7 +21,7 @@ button{cursor:pointer;border:0;min-height:44px}
 <style>
 header{padding-block:22px 14px;display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center}
 h1{margin:0;font-weight:900;font-size:clamp(32px,5vw,48px);line-height:1.05;flex:1 1 auto}
-#count{opacity:.8}
+#count,#etat{opacity:.8}#etat:empty{display:none}
 #copy{background:#3a2632;border-radius:8px;padding:0 16px}
 #add{position:sticky;top:0;z-index:5;background:var(--night);padding-block:10px 14px}
 .line{display:flex;gap:8px}
@@ -33,7 +33,7 @@ h1{margin:0;font-weight:900;font-size:clamp(32px,5vw,48px);line-height:1.05;flex
 .pick button[aria-pressed=true]{opacity:1;box-shadow:inset 0 0 0 3px var(--night),0 0 0 3px var(--paper)}
 #hint{margin:8px 0 0;font-size:14px;color:#ffcf5c}#hint:empty{display:none}
 </style>
-<header class="wrap"><h1>Tierlist musique</h1><span id="count"></span><button id="copy" type="button">Copier la liste</button></header>
+<header class="wrap"><h1>Tierlist musique</h1><span id="count"></span><span id="etat" role="status"></span><button id="copy" type="button">Copier la liste</button></header>
 <style>
 [hidden]{display:none!important}
 #tabs{display:flex;flex-wrap:wrap;gap:8px;padding-bottom:4px}
@@ -52,7 +52,7 @@ h1{margin:0;font-weight:900;font-size:clamp(32px,5vw,48px);line-height:1.05;flex
 #sync[hidden]{display:none}#sync span{flex:1 1 240px;font-size:15px}
 #sync button{background:var(--ink);color:var(--paper);border-radius:8px;padding:0 16px}#sync #reset{background:none;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
 </style>
-<div id="sync" class="wrap" hidden><span>Tes changements sont enregistrés dans ce navigateur seulement.</span><button id="pub" type="button">Mettre en ligne</button><button id="reset" type="button">Revenir à la version en ligne</button></div>
+<div id="sync" class="wrap" hidden><span id="syncmsg"></span><button id="pub" type="button"></button><button id="reset" type="button">Revenir à la version en ligne</button></div>
 <style>
 .tier{background:var(--c);color:var(--t);display:grid;grid-template-columns:clamp(84px,17vw,190px) minmax(0,1fr);gap:16px;padding-block:16px;align-items:center}
 .tier.over{box-shadow:inset 0 0 0 5px var(--paper)}
@@ -73,15 +73,15 @@ h1{margin:0;font-weight:900;font-size:clamp(32px,5vw,48px);line-height:1.05;flex
 </style>
 <main id="board"></main>
 <p id="help" class="wrap"></p>
-<div class="wrap" style="padding-bottom:90px"><button id="retire" type="button" hidden style="background:#3a2632;border-radius:8px;padding:0 16px">Retirer cette playlist</button></div>
+<div class="wrap" style="padding-bottom:90px"><button id="retire" type="button" hidden style="background:#3a2632;border-radius:8px;padding:0 16px">Retirer cette playlist</button> <button id="stop" type="button" hidden style="background:#3a2632;border-radius:8px;padding:0 16px">Oublier la clé GitHub</button></div>
 <style>
 dialog{border:0;border-radius:14px;background:var(--night);color:var(--paper);padding:22px;width:min(440px,calc(100vw - 32px));box-shadow:0 0 0 2px #6b4d5d}
 dialog::backdrop{background:#000a}
 dialog h2{margin:0 0 12px;font-size:22px;line-height:1.2;overflow-wrap:anywhere}
 .fiche{display:flex;gap:14px;align-items:center;margin-bottom:12px}.fiche h2,.fiche p{margin:0}.fiche img{border-radius:8px;flex:none}
 #left{font-size:14px;opacity:.75}#dlg .pick button{opacity:1}
-#plink{width:100%;height:48px;border:0;border-radius:8px;padding:0 14px;background:var(--paper);color:var(--ink)}
-#perr{min-height:1.4em;margin:10px 0 0;color:#ffcf5c}#pgo{background:var(--hot)!important;color:var(--ink);font-weight:700;margin-left:auto}
+#plink,#cle{width:100%;height:48px;border:0;border-radius:8px;padding:0 14px;background:var(--paper);color:var(--ink)}
+#perr,#kerr{min-height:1.4em;margin:10px 0 0;color:#ffcf5c}#pgo,#kgo{background:var(--hot)!important;color:var(--ink);font-weight:700;margin-left:auto}
 #name{width:100%;height:48px;border:0;border-radius:8px;padding:0 14px;background:var(--paper);color:var(--ink)}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
 .acts button{border-radius:8px;padding:0 16px;background:#3a2632}
@@ -94,15 +94,19 @@ dialog h2{margin:0 0 12px;font-size:22px;line-height:1.2;overflow-wrap:anywhere}
 <p>Colle son lien. La playlist doit être publique.</p>
 <input id="plink" required inputmode="url" autocomplete="off" aria-label="Lien de la playlist" placeholder="https://www.deezer.com/fr/playlist/…"><p id="perr" role="status"></p>
 <div class="acts"><button type="button" id="pclose">Fermer</button><button id="pgo">Ajouter</button></div></form></dialog>
-<dialog id="how" aria-labelledby="ht"><h2 id="ht">Mettre la liste en ligne</h2>
-<p>La nouvelle liste est copiée. Sur GitHub (avec le compte propriétaire du dépôt) : sélectionne tout le contenu du fichier, colle, puis « Commit changes ». Le site se met à jour en une ou deux minutes.</p>
-<textarea id="json" readonly rows="5" aria-label="Contenu du fichier" style="width:100%;font:13px monospace"></textarea>
-<div class="acts"><button type="button" id="howx">Fermer</button><a id="gh" target="_blank" rel="noopener" style="margin-left:auto;background:var(--hot);color:var(--ink);font-weight:700;border-radius:8px;padding:10px 16px;text-decoration:none">Ouvrir GitHub</a></div></dialog>
+<dialog id="how" aria-labelledby="ht"><form id="kform"><h2 id="ht">Activer la sauvegarde automatique</h2>
+<p>À faire une seule fois par appareil, par le propriétaire du dépôt. Ensuite, chaque changement part en ligne tout seul.</p>
+<ol style="padding-left:20px"><li><a href="https://github.com/settings/personal-access-tokens/new?name=tierlist-musique&amp;target_name=Ndht30&amp;expires_in=365&amp;contents=write" target="_blank" rel="noopener" style="color:#ffcf5c">Crée une clé sur GitHub</a>.</li>
+<li>Dans « Repository access », choisis « Only select repositories », puis <b>tierlist-musique</b>.</li>
+<li>Vérifie que « Contents » est sur « Read and write », puis génère la clé.</li><li>Colle-la ici.</li></ol>
+<input id="cle" type="password" required autocomplete="off" aria-label="Clé GitHub" placeholder="github_pat_…"><p id="kerr" role="status"></p>
+<p style="font-size:14px;opacity:.8">La clé reste dans ce navigateur. Ne la mets pas sur un ordinateur partagé.</p>
+<div class="acts"><button type="button" id="howx">Fermer</button><button id="kgo">Activer</button></div></form></dialog>
 <dialog id="dlg" aria-labelledby="dt"><form id="edit" method="dialog"><div class="fiche"><img id="cov" alt="" width="84" height="84" hidden><div><h2 id="dt"></h2><p id="art"></p><p id="left"></p></div></div>
 <input id="name" maxlength="120" aria-label="Titre"><div class="pick" id="pick2" role="group" aria-label="Catégorie"></div>
 <div class="acts"><button type="button" id="ext">Écouter l'extrait</button><button type="button" id="skip">Passer</button><button type="button" id="back">Revenir au précédent</button><button type="button" id="del">Supprimer</button><button type="button" id="cancel">Fermer</button><button id="save">Enregistrer</button></div></form></dialog>
 <div id="toast" role="status" hidden><span id="msg"></span><button id="undo" type="button">Annuler</button></div>
-<script src="stockage.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="stockage.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

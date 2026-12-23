@@ -45,7 +45,7 @@ function draw(){
   const vus=q?songs.filter(s=>trouve(s,q)):songs;
   const reste=inTier('?').length,classes=songs.length-reste;
   $('count').textContent=note||(pl?`${classes} classées, ${reste} à classer`:songs.length+(songs.length>1?' musiques':' musique'));
-  $('sync').hidden=!pret||!S.modifie(fichier());
+  barre();
   const rows=reste?[WAIT,...TIERS]:TIERS;
   $('board').replaceChildren(...rows.map(([k,n,c,t])=>{
     let l=inTier(k);if(q)l=l.filter(s=>vus.includes(s));
@@ -164,13 +164,30 @@ $('copy').onclick=async()=>{
   try{await navigator.clipboard.writeText(txt);toast(estPl()?'Morceaux classés copiés':'Liste copiée')}catch{toast('Copie refusée par le navigateur')}
 };
 
-// Mise en ligne
-const compte=location.hostname.split('.')[0],depot=location.pathname.split('/')[1];
-$('pub').onclick=async()=>{
-  $('json').value=S.texte(fichier());$('gh').href=`https://github.com/${compte}/${depot}/edit/main/${fichier()}.json`;
-  $('how').showModal();
-  try{await navigator.clipboard.writeText($('json').value)}catch{$('json').select()}
+// Sauvegarde
+let etat='',code=0;
+function barre(){
+  const auto=S.automatique(),mod=S.modifie(fichier());
+  $('etat').textContent=!auto||etat==='erreur'?'':etat==='envoi'||mod?'Enregistrement…':'Enregistré en ligne';
+  $('sync').hidden=auto?etat!=='erreur':!pret||!mod;
+  $('syncmsg').textContent=!auto?'Tes changements sont enregistrés dans ce navigateur seulement.':
+    [401,403,404].includes(code)?'GitHub refuse la clé (expirée ou mauvais droits). Tes changements sont gardés ici.':'Envoi impossible pour le moment. Tes changements sont gardés ici, nouvel essai automatique.';
+  $('pub').textContent=!auto?'Activer la sauvegarde automatique':[401,403,404].includes(code)?'Changer la clé':'Réessayer';
+  $('reset').hidden=auto;$('stop').hidden=!auto;
+}
+$('pub').onclick=()=>{
+  if(S.automatique()&&![401,403,404].includes(code))return S.reessayer();
+  $('kerr').textContent='';$('how').showModal();
 };
+$('kform').onsubmit=async e=>{
+  e.preventDefault();$('kerr').textContent='Vérification…';$('kgo').disabled=true;
+  try{
+    etat='';code=0;const ok=await S.activer($('cle').value);
+    $('cle').value='';$('how').close();toast(ok?'Sauvegarde automatique activée':'Clé enregistrée, mais le premier envoi a échoué');
+  }catch(x){$('kerr').textContent=x.code===401?"Cette clé n'est pas valide.":[403,404].includes(x.code)?"Cette clé n'a pas le droit d'écrire dans le dépôt tierlist-musique (Contents : Read and write).":'GitHub ne répond pas. Réessaie.'}
+  $('kgo').disabled=false;barre();
+};
+$('stop').onclick=()=>{if(confirm('Oublier la clé sur cet appareil ? Tes prochains changements ne seront plus envoyés en ligne.')){S.desactiver();etat='';barre()}};
 $('howx').onclick=()=>$('how').close();
 $('reset').onclick=()=>{
   if(!confirm(estPl()?'Effacer tes changements non mis en ligne sur toutes les playlists ?':'Effacer tes changements non mis en ligne ?'))return;
@@ -194,6 +211,13 @@ $('retire').onclick=()=>{
   S.retirer(vue);location.hash='';
 };
 
+// Des changements faits ailleurs viennent d'être récupérés
+async function rafraichir(){
+  const v=vue;if(!pret)return;
+  if(estPl()&&!S.playlists().some(p=>p.id===v))return ouvrir();
+  const l=estPl()?await S.aClasser(v).catch(()=>[]):[];
+  if(vue!==v)return;songs=[...S.classes(v),...l];drawTabs();draw();
+}
 async function ouvrir(){
   const id=location.hash.replace('#playlist-','');
   const v=vue=S.playlists().some(p=>p.id===id)?id:'musiques',pl=estPl();
@@ -214,5 +238,5 @@ async function ouvrir(){
 }
 addEventListener('hashchange',ouvrir);
 drawPick();draw();
-S.demarrer().then(ouvrir,()=>{note='Impossible de charger la liste. Recharge la page.';draw()});
+S.demarrer((e,c)=>{etat=e;code=c||0;barre()},rafraichir).then(ouvrir,()=>{note='Impossible de charger la liste. Recharge la page.';draw()});
 }

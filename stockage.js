@@ -1,14 +1,20 @@
-// Deux fichiers en ligne, lus par tout le monde :
+// Les données sont dans la branche « donnees » du dépôt, lues par tout le monde :
 //   musiques.json  : notre tierlist
 //   playlists.json : une tierlist par playlist Deezer (seuls les morceaux classés y sont ;
 //                    les autres sont lus chez Deezer à chaque ouverture et vont dans « À classer »)
-// Les changements faits sur la page restent dans le navigateur (localStorage)
-// jusqu'à ce qu'on colle la nouvelle version du fichier sur GitHub.
+// Avec une clé GitHub enregistrée dans le navigateur, chaque changement est envoyé tout seul.
+// Sans clé, les changements restent dans ce navigateur (localStorage).
+// La clé ne doit JAMAIS être écrite dans ce dépôt, qui est public.
 {
 const CLES={musiques:'tierlist-musique',playlists:'tierlist-playlists'};
 const RANGS=['S+','S','A+','A','B','C','D','E'];
 const enLigne={musiques:'',playlists:''};
 let musiques=[],enLigneMusiques=[],playlists=[],enLignePlaylists=[];
+const local=/^(localhost|127\.)/.test(location.hostname);
+const DEPOT=local?'Ndht30/tierlist-musique':location.hostname.split('.')[0]+'/'+location.pathname.split('/')[1];
+const BRANCHE='donnees',CLE_API='tierlist-cle-github',sha={};
+let cleApi=null,minuteur,envoiEnCours=null,surEtat=()=>{},surFusion=()=>{};
+try{cleApi=localStorage.getItem(CLE_API)}catch{}
 const cachePool=new Map();
 
 const lireLocal=c=>{try{return JSON.parse(localStorage.getItem(c))}catch{return null}};
@@ -24,9 +30,89 @@ const texteMusiques=l=>{
 const textePlaylists=l=>JSON.stringify(l,null,2)+'\n';
 const texte=f=>f==='musiques'?texteMusiques(musiques):textePlaylists(playlists);
 const garder=f=>{
-  if(texte(f)===enLigne[f])localStorage.removeItem(CLES[f]);
-  else localStorage.setItem(CLES[f],JSON.stringify(f==='musiques'?musiques:playlists));
+  const base=CLES[f]+'-base';
+  if(texte(f)===enLigne[f]){localStorage.removeItem(CLES[f]);localStorage.removeItem(base)}
+  else{localStorage.setItem(CLES[f],JSON.stringify(f==='musiques'?musiques:playlists));localStorage.setItem(base,enLigne[f])}
 };
+const poserEnLigne=(f,o)=>{
+  if(f==='musiques'){enLigneMusiques=depuisMusiques(o);enLigne[f]=texteMusiques(enLigneMusiques)}
+  else{enLignePlaylists=o;enLigne[f]=textePlaylists(o)}
+};
+const copieEnLigne=f=>{
+  if(f==='musiques')musiques=enLigneMusiques.map(s=>({...s}));
+  else playlists=JSON.parse(JSON.stringify(enLignePlaylists));
+};
+
+// Si le fichier en ligne a changé ailleurs : on part de la version en ligne et on y rejoue
+// seulement ce qui a changé ici depuis « base ».
+function rejouer(rangsBase,rangsIci,rangsLa,cleDe){
+  const plat=o=>new Map(Object.entries(o||{}).flatMap(([r,l])=>l.map(x=>[cleDe(x),{r,x}])));
+  const b=plat(rangsBase),i=plat(rangsIci),l=plat(rangsLa);
+  for(const k of new Set([...b.keys(),...i.keys()])){
+    if(b.get(k)?.r===i.get(k)?.r||l.get(k)?.r===i.get(k)?.r)continue;
+    l.delete(k);if(i.has(k))l.set(k,i.get(k));
+  }
+  const o={};for(const {r,x} of l.values())(o[r]??=[]).push(x);
+  return o;
+}
+function fusionner(f,base,ici,la){
+  if(f==='musiques')return rejouer(base,ici,la,x=>x);
+  const par=l=>new Map(l.map(p=>[p.id,p])),b=par(base),i=par(ici),l=par(la);
+  for(const id of new Set([...b.keys(),...i.keys()])){
+    if(!i.has(id)){l.delete(id);continue}
+    if(!l.has(id)){if(!b.has(id))l.set(id,i.get(id));continue}
+    l.set(id,{...l.get(id),rangs:rejouer(b.get(id)?.rangs,i.get(id).rangs,l.get(id).rangs,x=>x.id)});
+  }
+  return[...l.values()];
+}
+function appliquerFusion(f,base){
+  const m=fusionner(f,JSON.parse(base),JSON.parse(texte(f)),JSON.parse(enLigne[f]));
+  if(f==='musiques')musiques=depuisMusiques(m);else playlists=m;
+}
+
+const api=async(chemin,opt={})=>{
+  const r=await fetch('https://api.github.com/repos/'+DEPOT+chemin,{cache:'no-store',...opt,headers:{Authorization:'Bearer '+cleApi,Accept:'application/vnd.github+json'}});
+  if(!r.ok){const e=new Error('github');e.code=r.status;throw e}
+  return r.json();
+};
+const versB64=t=>{let b='';for(const o of new TextEncoder().encode(t))b+=String.fromCharCode(o);return btoa(b)};
+const deB64=t=>new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+async function lire(f){
+  if(cleApi)try{
+    const r=await api(`/contents/${f}.json?ref=${BRANCHE}`);sha[f]=r.sha;return JSON.parse(deB64(r.content));
+  }catch(e){surEtat('erreur',e.code)}
+  const r=await fetch(`https://raw.githubusercontent.com/${DEPOT}/${BRANCHE}/${f}.json`,{cache:'no-store'});
+  if(!r.ok)throw new Error(f);return r.json();
+}
+async function envoyer(f){
+  for(let essai=0;essai<3;essai++){
+    if(!sha[f]||essai){
+      const base=enLigne[f];poserEnLigne(f,await lire(f));
+      if(!sha[f])throw Object.assign(new Error('github'),{code:0});
+      if(base!==enLigne[f]){appliquerFusion(f,base);garder(f);surFusion()}
+    }
+    const t=texte(f);if(t===enLigne[f])return;
+    try{
+      const r=await api('/contents/'+f+'.json',{method:'PUT',body:JSON.stringify({message:'Mise à jour de '+f,content:versB64(t),sha:sha[f],branch:BRANCHE})});
+      sha[f]=r.content.sha;poserEnLigne(f,JSON.parse(t));garder(f);return;
+    }catch(e){if(e.code!==409&&e.code!==422)throw e;delete sha[f]}
+  }
+  throw new Error('conflit');
+}
+const enAttente=()=>['musiques','playlists'].filter(f=>texte(f)!==enLigne[f]);
+function envoyerTout(){
+  clearTimeout(minuteur);
+  if(!cleApi||!enAttente().length)return envoiEnCours??Promise.resolve(true);
+  return envoiEnCours??=(async()=>{
+    surEtat('envoi');
+    try{for(const f of enAttente())await envoyer(f);surEtat('ok');return true}
+    catch(e){surEtat('erreur',e.code);return false}
+    finally{envoiEnCours=null;if(enAttente().length&&cleApi)programmer(15000)}
+  })();
+}
+function programmer(ms=3000){clearTimeout(minuteur);if(cleApi)minuteur=setTimeout(envoyerTout,ms)}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)envoyerTout()});
+addEventListener('online',()=>envoyerTout());
 
 // Deezer n'autorise pas fetch() depuis un autre site, mais propose le JSONP.
 let n=0;
@@ -52,26 +138,31 @@ async function pool(id,avance){
 }
 
 window.stockage={
-  async demarrer(){
-    const lire=async f=>{const r=await fetch(f+'.json',{cache:'no-store'});if(!r.ok)throw new Error(f);return r.json()};
-    const [m,p]=await Promise.all([lire('musiques'),lire('playlists')]);
-    enLigneMusiques=depuisMusiques(m);enLigne.musiques=texteMusiques(enLigneMusiques);
-    enLignePlaylists=p;enLigne.playlists=textePlaylists(p);
-    this.recharger();
-    const lm=lireLocal(CLES.musiques),lp=lireLocal(CLES.playlists);
-    if(Array.isArray(lm))musiques=lm;
-    if(Array.isArray(lp))playlists=lp;
-    try{garder('musiques');garder('playlists')}catch{}
+  async demarrer(etat,fusion){
+    surEtat=etat;surFusion=fusion;
+    for(const f of ['musiques','playlists'])poserEnLigne(f,await lire(f)),copieEnLigne(f);
+    for(const f of ['musiques','playlists']){
+      const l=lireLocal(CLES[f]);if(!Array.isArray(l))continue;
+      if(f==='musiques')musiques=l;else playlists=l;
+      try{const base=localStorage.getItem(CLES[f]+'-base')||(f==='musiques'?'{}':'[]');if(base!==enLigne[f])appliquerFusion(f,base);garder(f)}catch{}
+    }
+    if(cleApi&&enAttente().length)programmer(500);
   },
-  recharger(){musiques=enLigneMusiques.map(s=>({...s}));playlists=JSON.parse(JSON.stringify(enLignePlaylists))},
+  automatique:()=>!!cleApi,
+  async activer(cle){
+    const avant=cleApi;cleApi=cle.trim();
+    try{
+      await api('/git/blobs',{method:'POST',body:JSON.stringify({content:'test',encoding:'utf-8'})}); // vérifie le droit d'écriture
+      localStorage.setItem(CLE_API,cleApi);
+    }catch(e){cleApi=avant;throw e}
+    delete sha.musiques;delete sha.playlists;
+    return envoyerTout();
+  },
+  desactiver(){cleApi=null;clearTimeout(minuteur);localStorage.removeItem(CLE_API)},
+  reessayer:envoyerTout,
   playlists:()=>playlists.map(p=>({id:p.id,nom:p.nom})),
   modifie:f=>texte(f)!==enLigne[f],
-  texte,
-  annuler(f){
-    if(f==='musiques')musiques=enLigneMusiques.map(s=>({...s}));
-    else playlists=JSON.parse(JSON.stringify(enLignePlaylists));
-    garder(f);
-  },
+  annuler(f){copieEnLigne(f);garder(f)},
   // Morceaux d'une vue : 'musiques' ou l'identifiant d'une playlist
   classes(v){
     if(v==='musiques')return musiques.map(s=>({...s}));
@@ -94,17 +185,18 @@ window.stockage={
       for(const r of RANGS){const l=trier(songs,r);if(l.length)p.rangs[r]=l.map(s=>({id:Number(s.id.slice(1)),titre:s.title,artiste:s.artist}))}
       try{garder('playlists')}catch(e){p.rangs=avant;throw e}
     }
+    programmer();
   },
   async ajouter(lien){
     const id=(lien.match(/playlist\/(\d+)/)||lien.trim().match(/^(\d+)$/)||[])[1];
     if(!id)throw new Error('lien');
     if(!playlists.some(p=>p.id===id)){
       const r=await deezer('playlist/'+id);
-      playlists.push({id,nom:String(r.title),rangs:{}});garder('playlists');
+      playlists.push({id,nom:String(r.title),rangs:{}});garder('playlists');programmer();
     }
     return id;
   },
-  retirer(id){playlists=playlists.filter(p=>p.id!==id);garder('playlists')},
+  retirer(id){playlists=playlists.filter(p=>p.id!==id);garder('playlists');programmer()},
   extrait:async s=>(await deezer('track/'+s.id.slice(1))).preview
 };
 }
