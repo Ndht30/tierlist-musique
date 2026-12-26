@@ -241,10 +241,10 @@ function barre(){
   const auto=S.automatique(),mod=S.modifie(fichier());
   $('etat').textContent=!auto||etat==='erreur'?'':etat==='envoi'||mod?'Enregistrement…':'Enregistré en ligne';
   $('sync').hidden=auto?etat!=='erreur':!pret||!mod;
-  $('syncmsg').textContent=!auto?'Tes changements sont enregistrés dans ce navigateur seulement.':
+  $('syncmsg').textContent=!auto?"Cet appareil n'est pas encore relié à GitHub : tes changements restent ici.":
     [401,403,404].includes(code)?'GitHub refuse la clé (expirée ou mauvais droits). Tes changements sont gardés ici.':'Envoi impossible pour le moment. Tes changements sont gardés ici, nouvel essai automatique.';
-  $('pub').textContent=!auto?'Activer la sauvegarde automatique':[401,403,404].includes(code)?'Changer la clé':'Réessayer';
-  $('reset').hidden=auto;$('stop').hidden=!auto;
+  $('pub').textContent=!auto?'Relier cet appareil':[401,403,404].includes(code)?'Changer la clé':'Réessayer';
+  $('reset').hidden=auto;$('stop').hidden=$('tel').hidden=!auto;$('lier').hidden=auto;
 }
 $('pub').onclick=()=>{
   if(S.automatique()&&![401,403,404].includes(code))return S.reessayer();
@@ -254,11 +254,28 @@ $('kform').onsubmit=async e=>{
   e.preventDefault();$('kerr').textContent='Vérification…';$('kgo').disabled=true;
   try{
     etat='';code=0;const ok=await S.activer($('cle').value);
-    $('cle').value='';$('how').close();toast(ok?'Sauvegarde automatique activée':'Clé enregistrée, mais le premier envoi a échoué');
+    $('cle').value='';$('how').close();toast(ok?'Appareil relié : tout se synchronise tout seul':'Clé enregistrée, mais le premier envoi a échoué');
   }catch(x){$('kerr').textContent=x.code===401?"Cette clé n'est pas valide.":[403,404].includes(x.code)?"Cette clé n'a pas le droit d'écrire dans le dépôt tierlist-musique (Contents : Read and write).":'GitHub ne répond pas. Réessaie.'}
   $('kgo').disabled=false;barre();
 };
 $('stop').onclick=()=>{if(confirm('Oublier la clé sur cet appareil ? Tes prochains changements ne seront plus envoyés en ligne.')){S.desactiver();etat='';barre()}};
+$('lier').onclick=()=>{$('kerr').textContent='';$('how').showModal()};
+// Relier un autre appareil avec un QR code
+$('tel').onclick=()=>{
+  const q=qrcode(0,'M');q.addData(S.lienAppareil());q.make();
+  $('qr').innerHTML=q.createSvgTag({scalable:true,margin:4});$('teld').showModal();
+};
+$('telx').onclick=()=>$('teld').close();$('teld').onclose=()=>$('qr').replaceChildren();
+// La clé reçue par QR code est retirée de l'adresse aussitôt lue
+function cleRecue(){
+  const m=location.hash.match(/^#appareil-(.+)$/);if(!m)return null;
+  history.replaceState(null,'',location.pathname+location.search);return decodeURIComponent(m[1]);
+}
+async function relierAppareil(c){
+  try{etat='';code=0;await S.activer(c);toast('Appareil relié : tout se synchronise tout seul')}
+  catch(x){toast(x.code===401?"La clé du QR code n'est plus valide.":'Appareil non relié. Scanne à nouveau le QR code.')}
+  barre();
+}
 $('howx').onclick=()=>$('how').close();
 $('reset').onclick=()=>{
   if(!confirm(estPl()?'Effacer tes changements non mis en ligne sur toutes les playlists ?':'Effacer tes changements non mis en ligne ?'))return;
@@ -307,7 +324,8 @@ async function ouvrir(){
   }catch{if(vue!==v)return;note='Deezer ne répond pas : seuls les morceaux classés sont affichés.'}
   pret=true;draw();
 }
-addEventListener('hashchange',ouvrir);
+const recue=cleRecue();
+addEventListener('hashchange',()=>{const c=cleRecue();if(c)relierAppareil(c);else ouvrir()});
 drawPick();draw();
-S.demarrer((e,c)=>{etat=e;code=c||0;barre()},rafraichir).then(ouvrir,()=>{note='Impossible de charger la liste. Recharge la page.';draw()});
+S.demarrer((e,c)=>{etat=e;code=c||0;barre()},rafraichir).then(()=>{ouvrir();if(recue)relierAppareil(recue)},()=>{note='Impossible de charger la liste. Recharge la page.';draw()});
 }

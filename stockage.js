@@ -71,16 +71,17 @@ function appliquerFusion(f,base){
 }
 
 const api=async(chemin,opt={})=>{
-  const r=await fetch('https://api.github.com/repos/'+DEPOT+chemin,{cache:'no-store',...opt,headers:{Authorization:'Bearer '+cleApi,Accept:'application/vnd.github+json'}});
+  const r=await fetch('https://api.github.com/repos/'+DEPOT+chemin,{cache:'no-store',...opt,headers:{...(cleApi&&{Authorization:'Bearer '+cleApi}),Accept:'application/vnd.github+json'}});
   if(!r.ok){const e=new Error('github');e.code=r.status;throw e}
   return r.json();
 };
 const versB64=t=>{let b='';for(const o of new TextEncoder().encode(t))b+=String.fromCharCode(o);return btoa(b)};
 const deB64=t=>new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\s/g,'')),c=>c.charCodeAt(0)));
-async function lire(f){
-  if(cleApi)try{
-    const r=await api(`/contents/${f}.json?ref=${BRANCHE}`);sha[f]=r.sha;return JSON.parse(deB64(r.content));
-  }catch(e){surEtat('erreur',e.code)}
+async function lire(f,ref=BRANCHE){
+  try{
+    const r=await api(`/contents/${f}.json?ref=${ref}`);sha[f]=r.sha;return JSON.parse(deB64(r.content));
+  }catch(e){if(cleApi)surEtat('erreur',e.code)}
+  // Secours (limite de GitHub atteinte sans clé) : copie publique, en retard de quelques minutes au plus
   const r=await fetch(`https://raw.githubusercontent.com/${DEPOT}/${BRANCHE}/${f}.json`,{cache:'no-store'});
   if(!r.ok)throw new Error(f);return r.json();
 }
@@ -94,7 +95,7 @@ async function envoyer(f){
     const t=texte(f);if(t===enLigne[f])return;
     try{
       const r=await api('/contents/'+f+'.json',{method:'PUT',body:JSON.stringify({message:'Mise à jour de '+f,content:versB64(t),sha:sha[f],branch:BRANCHE})});
-      sha[f]=r.content.sha;poserEnLigne(f,JSON.parse(t));garder(f);return;
+      sha[f]=r.content.sha;version=r.commit?.sha;poserEnLigne(f,JSON.parse(t));garder(f);return;
     }catch(e){if(e.code!==409&&e.code!==422)throw e;delete sha[f]}
   }
   throw new Error('conflit');
@@ -110,9 +111,33 @@ function envoyerTout(){
     finally{envoiEnCours=null;if(enAttente().length&&cleApi)programmer(15000)}
   })();
 }
-function programmer(ms=3000){clearTimeout(minuteur);if(cleApi)minuteur=setTimeout(envoyerTout,ms)}
+function programmer(ms=1500){clearTimeout(minuteur);if(cleApi)minuteur=setTimeout(envoyerTout,ms)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)envoyerTout()});
-addEventListener('online',()=>envoyerTout());
+addEventListener('online',()=>envoyerTout().then(verifier));
+
+// Reprend tout seul ce qui a été changé sur un autre appareil
+let version=null,verif=false,derniere=0;
+async function verifier(){
+  if(verif||envoiEnCours||document.hidden||!navigator.onLine)return;
+  verif=true;derniere=Date.now();
+  try{
+    const v=(await api('/git/ref/heads/'+BRANCHE)).object.sha;
+    if(v!==version&&!envoiEnCours){
+      let change=false;
+      for(const f of ['musiques','playlists']){
+        const o=await lire(f,v),base=enLigne[f],propre=texte(f)===base;
+        poserEnLigne(f,o);if(enLigne[f]===base)continue;
+        propre?copieEnLigne(f):appliquerFusion(f,base);garder(f);change=true;
+      }
+      version=v;if(change)surFusion();
+    }
+    if(cleApi)surEtat('ok');
+  }catch(e){if(cleApi&&[401,403,404].includes(e.code))surEtat('erreur',e.code)}
+  finally{verif=false}
+}
+// Avec la clé : toutes les 10 s. Sans clé, GitHub limite à 60 lectures par heure : toutes les 3 min.
+setInterval(()=>{if(Date.now()-derniere>=(cleApi?9500:180000))verifier()},2000);
+for(const x of ['focus','visibilitychange'])addEventListener(x,()=>{if(Date.now()-derniere>(cleApi?2000:60000))verifier()},true);
 
 // Deezer n'autorise pas fetch() depuis un autre site, mais propose le JSONP.
 let n=0;
@@ -140,7 +165,7 @@ async function pool(id,avance){
 window.stockage={
   async demarrer(etat,fusion){
     surEtat=etat;surFusion=fusion;
-    await this.charger();
+    await this.charger();derniere=Date.now();
     // Un autre onglet vient d'enregistrer : on reprend sa version
     let t;addEventListener('storage',e=>{
       if(e.key===CLE_API)cleApi=e.newValue;
@@ -164,10 +189,12 @@ window.stockage={
       await api('/git/blobs',{method:'POST',body:JSON.stringify({content:'test',encoding:'utf-8'})}); // vérifie le droit d'écriture
       localStorage.setItem(CLE_API,cleApi);
     }catch(e){cleApi=avant;throw e}
-    delete sha.musiques;delete sha.playlists;
+    delete sha.musiques;delete sha.playlists;derniere=0;
     return envoyerTout();
   },
   desactiver(){cleApi=null;clearTimeout(minuteur);localStorage.removeItem(CLE_API)},
+  // Adresse à ouvrir sur un autre appareil pour le relier (la partie après # n'est envoyée à aucun serveur)
+  lienAppareil:()=>location.origin+location.pathname+'#appareil-'+encodeURIComponent(cleApi),
   reessayer:envoyerTout,
   playlists:()=>playlists.map(p=>({id:p.id,nom:p.nom})),
   modifie:f=>texte(f)!==enLigne[f],

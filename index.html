@@ -75,7 +75,7 @@ h1{margin:0;font-weight:900;font-size:clamp(32px,5vw,48px);line-height:1.05;flex
 </style>
 <main id="board"></main>
 <p id="help" class="wrap"></p>
-<div class="wrap" style="padding-bottom:90px"><button id="retire" type="button" hidden style="background:#3a2632;border-radius:8px;padding:0 16px">Retirer cette playlist</button> <button id="stop" type="button" hidden style="background:#3a2632;border-radius:8px;padding:0 16px">Oublier la clé GitHub</button></div>
+<div class="wrap" style="padding-bottom:90px"><button id="retire" type="button" hidden style="background:#3a2632;border-radius:8px;padding:0 16px">Retirer cette playlist</button> <button id="tel" type="button" hidden style="background:var(--hot);color:var(--ink);font-weight:700;border-radius:8px;padding:0 16px">Relier mon téléphone</button> <button id="lier" type="button" hidden style="background:#3a2632;border-radius:8px;padding:0 16px">Relier cet appareil</button> <button id="stop" type="button" hidden style="background:#3a2632;border-radius:8px;padding:0 16px">Délier cet appareil</button></div>
 <style>
 dialog{border:0;border-radius:14px;background:var(--night);color:var(--paper);padding:22px;width:min(440px,calc(100vw - 32px));box-shadow:0 0 0 2px #6b4d5d}
 dialog::backdrop{background:#000a}
@@ -112,14 +112,19 @@ dialog h2{margin:0 0 12px;font-size:22px;line-height:1.2;overflow-wrap:anywhere}
 <p style="margin-top:0">Coche celles qui correspondent. Elles prennent la même catégorie dans cette playlist.</p>
 <div id="rlist"></div><p id="rabs"></p>
 <div class="acts"><button type="button" id="rclose">Fermer</button><button type="button" id="rgo"></button></div></dialog>
-<dialog id="how" aria-labelledby="ht"><form id="kform"><h2 id="ht">Activer la sauvegarde automatique</h2>
-<p>À faire une seule fois par appareil, par le propriétaire du dépôt. Ensuite, chaque changement part en ligne tout seul.</p>
+<dialog id="teld" aria-labelledby="telt"><h2 id="telt">Relier mon téléphone</h2>
+<p>Scanne ce code avec l'appareil photo du téléphone et ouvre le lien. C'est tout : les deux appareils auront la même liste.</p>
+<div id="qr" style="background:#fff;border-radius:10px;width:min(300px,100%);margin:auto"></div>
+<p style="font-size:14px;opacity:.8">Ce code donne le droit de modifier ta tierlist : ne le montre à personne et n'en fais pas de capture.</p>
+<div class="acts"><button type="button" id="telx">Fermer</button></div></dialog>
+<dialog id="how" aria-labelledby="ht"><form id="kform"><h2 id="ht">Relier cet appareil à GitHub</h2>
+<p>À faire une seule fois. Ton téléphone se reliera ensuite en scannant un QR code.</p>
 <ol style="padding-left:20px"><li><a href="https://github.com/settings/personal-access-tokens/new?name=tierlist-musique&amp;target_name=Ndht30&amp;expires_in=365&amp;contents=write" target="_blank" rel="noopener" style="color:#ffcf5c">Crée une clé sur GitHub</a>.</li>
 <li>Dans « Repository access », choisis « Only select repositories », puis <b>tierlist-musique</b>.</li>
 <li>Vérifie que « Contents » est sur « Read and write », puis génère la clé.</li><li>Colle-la ici.</li></ol>
 <input id="cle" type="password" required autocomplete="off" aria-label="Clé GitHub" placeholder="github_pat_…"><p id="kerr" role="status"></p>
 <p style="font-size:14px;opacity:.8">La clé reste dans ce navigateur. Ne la mets pas sur un ordinateur partagé.</p>
-<div class="acts"><button type="button" id="howx">Fermer</button><button id="kgo">Activer</button></div></form></dialog>
+<div class="acts"><button type="button" id="howx">Fermer</button><button id="kgo">Relier</button></div></form></dialog>
 <dialog id="dlg" aria-labelledby="dt"><form id="edit" method="dialog"><div class="fiche"><img id="cov" alt="" width="84" height="84" hidden><div><h2 id="dt"></h2><p id="art"></p><p id="left"></p></div></div>
 <input id="name" maxlength="120" aria-label="Titre"><div class="pick" id="pick2" role="group" aria-label="Catégorie"></div>
 <div class="acts"><button type="button" id="ext">Écouter l'extrait</button><a id="dz" target="_blank" rel="noopener" style="color:#ffcf5c;padding:10px 6px">Ouvrir dans Deezer</a><button type="button" id="skip">Passer</button><button type="button" id="back">Revenir au précédent</button><button type="button" id="del">Supprimer</button><button type="button" id="cancel">Fermer</button><button id="save">Enregistrer</button></div></form></dialog>
@@ -130,7 +135,8 @@ dialog h2{margin:0 0 12px;font-size:22px;line-height:1.2;overflow-wrap:anywhere}
 </style>
 <div id="dock" aria-hidden="true" hidden></div>
 <div id="toast" role="status" hidden><span id="msg"></span><button id="undo" type="button">Annuler</button></div>
-<script src="stockage.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="qrcode.js"></script>
+<script src="stockage.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
